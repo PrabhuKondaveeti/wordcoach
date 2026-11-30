@@ -25,9 +25,26 @@
       <article class="card" id="wotd" aria-label="Word of the day">
         <p class="eyebrow">Word of the day</p>
         <h3 class="word" id="wotd-word"></h3>
+        <div class="pron">
+          <p class="sounds" id="wotd-sounds"></p>
+          <div class="row tight">
+            <button type="button" class="icon" id="wotd-speak" data-rate="normal"><span aria-hidden="true">🔊</span> Hear it</button>
+            <button type="button" class="icon" id="wotd-slow" data-rate="slow"><span aria-hidden="true">🐢</span> Slowly</button>
+            <button type="button" class="icon" id="wotd-say"><span aria-hidden="true">🎤</span> Say it</button>
+          </div>
+          <div class="say-fallback" id="wotd-fallback" hidden>
+            <label for="wotd-typed">Tap the box, use the 🎤 on your keyboard to say the word, then tap Check.</label>
+            <div class="row tight">
+              <input id="wotd-typed" autocomplete="off" autocapitalize="none">
+              <button type="button" class="secondary" id="wotd-check">Check</button>
+            </div>
+          </div>
+          <p class="say-result" id="wotd-result" role="status" aria-live="polite"></p>
+        </div>
         <p id="wotd-meaning"></p>
         <p class="use" id="wotd-use"></p>
         <p class="example" id="wotd-example"></p>
+        <button type="button" class="icon" id="wotd-example-speak"><span aria-hidden="true">🔊</span> Hear the sentence</button>
         <div class="row">
           <button type="button" id="wotd-add" class="primary">Add to my words</button>
           <a id="wotd-listen" class="button" target="_blank" rel="noopener">Hear it used</a>
@@ -56,11 +73,27 @@
       <p id="review-progress" aria-live="polite"></p>
       <article class="card" id="review-card" hidden>
         <h3 class="word" id="rv-word"></h3>
-        <p class="phonetic" id="rv-phonetic"></p>
-        <button type="button" id="rv-play" class="secondary" hidden>Play pronunciation</button>
+        <div class="pron">
+          <p class="sounds" id="rv-sounds"></p>
+          <div class="row tight">
+            <button type="button" class="icon" id="rv-speak" data-rate="normal"><span aria-hidden="true">🔊</span> Hear it</button>
+            <button type="button" class="icon" id="rv-slow" data-rate="slow"><span aria-hidden="true">🐢</span> Slowly</button>
+            <button type="button" class="icon" id="rv-say"><span aria-hidden="true">🎤</span> Say it</button>
+          </div>
+          <div class="say-fallback" id="rv-fallback" hidden>
+            <label for="rv-typed">Tap the box, use the 🎤 on your keyboard to say the word, then tap Check.</label>
+            <div class="row tight">
+              <input id="rv-typed" autocomplete="off" autocapitalize="none">
+              <button type="button" class="secondary" id="rv-check">Check</button>
+            </div>
+          </div>
+          <p class="say-result" id="rv-result" role="status" aria-live="polite"></p>
+        </div>
+
         <div id="rv-back" hidden>
           <p id="rv-meaning"></p>
           <p class="example" id="rv-example"></p>
+          <button type="button" class="icon" id="rv-example-speak"><span aria-hidden="true">🔊</span> Hear the sentence</button>
           <p class="myline" id="rv-myline"></p>
         </div>
         <div class="row">

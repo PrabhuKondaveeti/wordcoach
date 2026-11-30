@@ -120,3 +120,19 @@ mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 2
 }
 #toast.show { opacity: 1; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Pronunciation */
+.pron { margin: 4px 0 10px; }
+.sounds { margin: 0 0 4px; color: var(--muted); font-size: 16px; }
+.sounds b { color: var(--text); letter-spacing: .02em; }
+.row.tight { margin-top: 6px; gap: 8px; }
+button.icon { background: transparent; color: var(--primary); padding: 8px 12px; font-size: 15px; gap: 6px; }
+button.icon.listening { background: var(--primary); color: var(--primary-text); }
+.say-fallback input { flex: 1; min-width: 0; }
+.say-result { margin: 6px 0 0; font-weight: 600; min-height: 1em; }
+.say-result.good { color: #1e7a3a; }
+.say-result.try { color: #a34a00; }
+@media (prefers-color-scheme: dark) {
+  .say-result.good { color: #7fd69a; }
+  .say-result.try { color: #ffb366; }
+}

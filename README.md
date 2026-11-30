@@ -5,6 +5,7 @@ A small installable web app for building spoken English: a word of the day, spac
 ## Features
 
 - **Today:** a word of the day with its meaning, when to use it, an example sentence, and a "Hear it used" link to real clips on YouGlish.
+- **Pronunciation:** every word has 🔊 **Hear it** and 🐢 **Slowly** buttons (the phone's American voice), a **Sounds like** spelling with the stressed syllable in capitals (e.g. *dih-LEM-uh*), and 🔊 **Hear the sentence**. 🎤 **Say it** listens to you and shows what it heard, with a ✓ when it matches. If live listening isn't available, it falls back to the keyboard microphone.
 - **Words:** add any word or phrase you hear, in a show or a meeting, together with the line it came from. The app looks it up in the free Dictionary API (meaning, example, pronunciation audio). Phrases the dictionary doesn't know, like "circle back", ask you to type the meaning.
 - **Review:** spaced repetition. A new word comes back the next day. Each "Got it" pushes it further out (3, 7, 14, 30 and then 90 days). "Again" brings it back tomorrow.
 - **Speak:** a topic prompt, recording with playback, and a transcript. Analyze counts fillers ("um", "uh", "you know", "like"...) and highlights them. "Copy for Claude" copies the transcript with a coaching prompt to paste into Claude.
@@ -79,6 +80,7 @@ npm test           # Playwright tests: iPhone (WebKit) and desktop Chrome
 ```
 
 ### What the tests cover (`tests/`)
+- **`pronunciation.spec.js`:** read-aloud (normal and slow), Say it match and mismatch, keyboard fallback, and pronunciation on the review card and word list (speech APIs are stubbed).
 - **`app.spec.js`:** functional end-to-end tests. They cover the word of the day, dictionary lookup (with the API mocked using `page.route`), the manual meaning fallback, duplicate prevention, the spaced-review scheduling ("Got it" and "Again"), filler counting and highlighting, and HTML escaping of typed transcripts.
 - **`accessibility.spec.js`:** an automated accessibility scan of every screen with `@axe-core/playwright` against WCAG 2.1 A/AA rules.
 

@@ -1,6 +1,6 @@
 // Service worker: offline support and daily push notifications.
 // Bump CACHE when you change app files so phones pick up the new version.
-const CACHE = 'word-coach-v1';
+const CACHE = 'word-coach-v2';
 const ASSETS = [
   './',
   './index.html',

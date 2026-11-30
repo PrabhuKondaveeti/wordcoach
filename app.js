@@ -102,6 +102,7 @@ function showTab(name) {
   window.scrollTo(0, 0);
 }
 document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
 
 /* ---------- Built-in words ---------- */
 let builtin = [];
@@ -129,6 +130,7 @@ function addWord(data) {
     example: data.example || '',
     use: data.use || '',
     phonetic: data.phonetic || '',
+    say: data.say || '',
     audio: data.audio || '',
     myLine: data.myLine || '',
     source: data.source || '',
@@ -218,6 +220,8 @@ function renderToday() {
     $('wotd-use').textContent = w.use || '';
     $('wotd-example').textContent = w.example ? `"${w.example}"` : '';
     $('wotd-listen').href = youglish(w.word);
+    setPron('wotd', w);
+    $('wotd-example-speak').hidden = !w.example;
     const have = !!findWord(w.word);
     $('wotd-add').disabled = have;
     $('wotd-add').textContent = have ? 'In my words' : 'Add to my words';
@@ -242,7 +246,7 @@ function renderToday() {
 $('wotd-add').addEventListener('click', () => {
   const w = wordOfTheDay();
   if (!w) return;
-  const { added } = addWord({ word: w.word, meaning: w.meaning, example: w.example, use: w.use, source: 'Word of the day' });
+  const { added } = addWord({ word: w.word, meaning: w.meaning, example: w.example, use: w.use, say: w.say, source: 'Word of the day' });
   toast(added ? `Added "${w.word}".` : 'Already in your words.');
   renderToday();
 });
@@ -260,7 +264,6 @@ function updateBadge() {
 let queue = [];
 let current = null;
 let reviewedCount = 0;
-let audioPlayer = null;
 
 function startReview() {
   queue = dueWords().map((w) => w.id);
@@ -277,10 +280,10 @@ function nextCard() {
   if (done) { updateBadge(); return; }
 
   $('rv-word').textContent = current.word;
-  $('rv-phonetic').textContent = current.phonetic || '';
-  $('rv-play').hidden = !current.audio;
+  setPron('rv', current);
   $('rv-meaning').textContent = current.meaning;
   $('rv-example').textContent = current.example ? `"${current.example}"` : '';
+  $('rv-example-speak').hidden = !current.example;
   $('rv-myline').textContent = current.myLine ? `You heard: "${current.myLine}"${current.source ? ` (${current.source})` : ''}` : '';
   $('rv-myline').hidden = !current.myLine;
   $('rv-back').hidden = true;
@@ -320,12 +323,6 @@ $('rv-again').addEventListener('click', () => {
   nextCard();
 });
 
-$('rv-play').addEventListener('click', () => {
-  if (!current || !current.audio) return;
-  if (audioPlayer) audioPlayer.pause();
-  audioPlayer = new Audio(current.audio);
-  audioPlayer.play().catch(() => toast('Could not play audio (are you offline?).'));
-});
 
 /* ---------- Words list ---------- */
 function renderWords() {
@@ -343,7 +340,12 @@ function renderWords() {
       el('p', { className: 'hint', textContent: `Added ${w.added} · ${due}` }),
     ]);
     const row = el('div', { className: 'row' });
+    const hear = el('button', { type: 'button', className: 'icon', textContent: '🔊 Hear it' });
+    hear.setAttribute('aria-label', `Hear it: ${w.word}`);
+    hear.addEventListener('click', () => speak(w.word, 'normal'));
     const listen = el('a', { className: 'button', href: youglish(w.word), target: '_blank', rel: 'noopener', textContent: 'Hear it used' });
+    const sounds = soundsLike(w);
+    if (sounds) detail.prepend(el('p', { className: 'sounds', textContent: `Sounds like: ${sounds}` }));
     const del = el('button', { type: 'button', className: 'secondary', textContent: 'Delete' });
     del.setAttribute('aria-label', `Delete ${w.word}`);
     del.addEventListener('click', () => {
@@ -353,7 +355,7 @@ function renderWords() {
       renderWords();
       updateBadge();
     });
-    row.append(listen, del);
+    row.append(hear, listen, del);
     detail.append(row);
     list.append(el('li', {}, el('details', {}, [el('summary', { textContent: w.word }), detail])));
   }
@@ -635,6 +637,134 @@ $('import').addEventListener('change', async (e) => {
   }
   e.target.value = '';
 });
+
+/* ---------- Pronunciation ---------- */
+// Text-to-speech uses the phone's built-in voices (free, works offline on iPhone).
+let voice = null;
+function pickVoice() {
+  if (!('speechSynthesis' in window)) return;
+  const voices = speechSynthesis.getVoices().filter((v) => /^en[-_]US/i.test(v.lang));
+  voice = voices.find((v) => /samantha|aaron|nicky|google us english/i.test(v.name)) || voices.find((v) => v.localService) || voices[0] || null;
+}
+if ('speechSynthesis' in window) {
+  pickVoice();
+  speechSynthesis.addEventListener && speechSynthesis.addEventListener('voiceschanged', pickVoice);
+}
+
+function speak(text, speed) {
+  if (!('speechSynthesis' in window)) { toast('This device cannot read words aloud.'); return; }
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'en-US';
+  if (voice) u.voice = voice;
+  u.rate = speed === 'slow' ? 0.55 : 0.9;
+  speechSynthesis.speak(u);
+}
+
+// "Sounds like" uses the easy respelling when we have one, otherwise the dictionary's phonetic symbols.
+function soundsLike(w) { return w.say || w.phonetic || ''; }
+
+const phonCache = (() => { try { return JSON.parse(localStorage.getItem('wordcoach.phon') || '{}'); } catch (e) { return {}; } })();
+async function fetchPhonetic(word) {
+  const key = norm(word);
+  if (key in phonCache) return phonCache[key];
+  let p = '';
+  try { const r = await lookup(word); p = (r && r.phonetic) || ''; } catch (e) { return ''; }
+  phonCache[key] = p;
+  try { localStorage.setItem('wordcoach.phon', JSON.stringify(phonCache)); } catch (e) { /* ignore */ }
+  return p;
+}
+
+const pronTarget = {};
+function setPron(prefix, w) {
+  pronTarget[prefix] = w;
+  const box = $(`${prefix}-sounds`);
+  const show = (text) => {
+    box.replaceChildren();
+    if (text) box.append('Sounds like: ', el('b', { textContent: text }));
+  };
+  show(soundsLike(w));
+  if (!w.say && !w.phonetic && !/\s/.test(w.word.trim())) {
+    fetchPhonetic(w.word).then((p) => { if (p && pronTarget[prefix] === w) show(p); });
+  }
+  const res = $(`${prefix}-result`);
+  res.textContent = '';
+  res.className = 'say-result';
+  $(`${prefix}-fallback`).hidden = true;
+  $(`${prefix}-typed`).value = '';
+}
+
+function simplify(t) { return norm(t).replace(/[^a-z0-9' ]/g, ' ').replace(/-/g, ' ').replace(/\s+/g, ' ').trim(); }
+function matches(heard, target) {
+  const h = simplify(heard);
+  const t = simplify(target.replace(/-/g, ' '));
+  return h === t || (` ${h} `).includes(` ${t} `) || h.replace(/ /g, '') === t.replace(/ /g, '');
+}
+
+function showResult(prefix, heardList) {
+  const w = pronTarget[prefix];
+  const res = $(`${prefix}-result`);
+  const heard = heardList.find((h) => h && h.trim()) || '';
+  if (!heard) {
+    res.className = 'say-result try';
+    res.textContent = "I didn't catch anything. Tap Say it and speak a little louder.";
+  } else if (heardList.some((h) => matches(h, w.word))) {
+    res.className = 'say-result good';
+    res.textContent = `✓ Nice! I heard "${heard}".`;
+  } else {
+    res.className = 'say-result try';
+    res.textContent = `I heard "${heard}". Tap 🐢 Slowly, listen, then try again.`;
+  }
+}
+
+let activeRec = null;
+function startSayIt(prefix) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const btn = $(`${prefix}-say`);
+  if (!SR) { $(`${prefix}-fallback`).hidden = false; $(`${prefix}-typed`).focus(); return; }
+  if (activeRec) { try { activeRec.abort(); } catch (e) { /* ignore */ } }
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  const rec = new SR();
+  activeRec = rec;
+  rec.lang = 'en-US';
+  rec.interimResults = false;
+  rec.continuous = false;
+  rec.maxAlternatives = 5;
+  let got = false;
+  btn.classList.add('listening');
+  $(`${prefix}-result`).className = 'say-result';
+  $(`${prefix}-result`).textContent = 'Listening... say the word now.';
+  rec.onresult = (ev) => {
+    got = true;
+    const alts = [];
+    for (let i = 0; i < ev.results[0].length; i++) alts.push(ev.results[0][i].transcript);
+    showResult(prefix, alts);
+  };
+  rec.onerror = (ev) => {
+    if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
+      $(`${prefix}-fallback`).hidden = false;
+      $(`${prefix}-result`).textContent = '';
+    }
+  };
+  rec.onend = () => {
+    btn.classList.remove('listening');
+    if (activeRec === rec) activeRec = null;
+    if (!got && $(`${prefix}-result`).textContent.startsWith('Listening')) showResult(prefix, []);
+  };
+  try { rec.start(); } catch (e) { btn.classList.remove('listening'); $(`${prefix}-fallback`).hidden = false; }
+}
+
+for (const prefix of ['wotd', 'rv']) {
+  $(`${prefix}-speak`).addEventListener('click', () => pronTarget[prefix] && speak(pronTarget[prefix].word, 'normal'));
+  $(`${prefix}-slow`).addEventListener('click', () => pronTarget[prefix] && speak(pronTarget[prefix].word, 'slow'));
+  $(`${prefix}-say`).addEventListener('click', () => pronTarget[prefix] && startSayIt(prefix));
+  $(`${prefix}-check`).addEventListener('click', () => showResult(prefix, [$(`${prefix}-typed`).value]));
+  $(`${prefix}-typed`).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); showResult(prefix, [$(`${prefix}-typed`).value]); } });
+  $(`${prefix}-example-speak`).addEventListener('click', () => {
+    const w = pronTarget[prefix];
+    if (w && w.example) speak(w.example, 'normal');
+  });
+}
 
 /* ---------- Start ---------- */
 if ('serviceWorker' in navigator) {
