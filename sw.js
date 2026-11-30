@@ -1,12 +1,12 @@
 // Service worker: offline support and daily push notifications.
 // Bump CACHE when you change app files so phones pick up the new version.
-const CACHE = 'word-coach-v2';
+const CACHE = 'word-coach-v3';
 const ASSETS = [
   './',
   './index.html',
-  './style.css',
-  './app.js',
-  './config.js',
+  './style.css?v=3',
+  './app.js?v=3',
+  './config.js?v=3',
   './words.json',
   './manifest.webmanifest',
   './icons/icon-192.png',
@@ -32,7 +32,8 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   event.respondWith(
-    fetch(req)
+    // cache: 'no-cache' skips the browser's 10-minute HTTP cache so updates show up right away.
+    fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' })
       .then((res) => {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(req, copy));
