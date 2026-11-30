@@ -342,7 +342,8 @@ function renderWords() {
     const row = el('div', { className: 'row' });
     const hear = el('button', { type: 'button', className: 'icon', textContent: '🔊 Hear it' });
     hear.setAttribute('aria-label', `Hear it: ${w.word}`);
-    hear.addEventListener('click', () => speak(w.word, 'normal', hear));
+    hear.addEventListener('click', () => sayWord(w, 'normal', hear));
+    if (isSingleWord(w.word) && !w.audio) fetchPron(w.word);
     const listen = el('a', { className: 'button', href: youglish(w.word), target: '_blank', rel: 'noopener', textContent: 'Hear it used' });
     const sounds = soundsLike(w);
     if (sounds) detail.prepend(el('p', { className: 'sounds', textContent: `Sounds like: ${sounds}` }));
@@ -640,16 +641,6 @@ $('import').addEventListener('change', async (e) => {
 
 /* ---------- Pronunciation ---------- */
 // Text-to-speech uses the phone's built-in voices (free, works offline on iPhone).
-let voice = null;
-function pickVoice() {
-  if (!('speechSynthesis' in window)) return;
-  const voices = speechSynthesis.getVoices().filter((v) => /^en[-_]US/i.test(v.lang));
-  voice = voices.find((v) => /samantha|aaron|nicky|google us english/i.test(v.name)) || voices.find((v) => v.localService) || voices[0] || null;
-}
-if ('speechSynthesis' in window) {
-  pickVoice();
-  speechSynthesis.addEventListener && speechSynthesis.addEventListener('voiceschanged', pickVoice);
-}
 
 // iPhone Safari drops speech if cancel() and speak() run back to back, so only cancel when something is playing.
 function speak(text, speed, btn) {
@@ -660,8 +651,7 @@ function speak(text, speed, btn) {
   if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
   if (speechSynthesis.paused && speechSynthesis.resume) speechSynthesis.resume();
   const u = new SpeechSynthesisUtterance(text);
-  u.lang = 'en-US';
-  if (voice) u.voice = voice;
+  u.lang = 'en-US'; // no explicit voice: a chosen voice that isn't downloaded makes iPhone silent
   u.rate = speed === 'slow' ? 0.55 : 0.9;
   let started = false;
   if (btn) btn.classList.add('listening');
@@ -672,7 +662,11 @@ function speak(text, speed, btn) {
   speechSynthesis.speak(u);
   // If nothing started after 2 seconds, tell the person instead of failing silently.
   setTimeout(() => {
-    if (!started && !speechSynthesis.speaking) { done(); toast('No sound? Turn off silent mode and turn the volume up, then tap again.'); }
+    if (!started) {
+      done();
+      try { speechSynthesis.cancel(); } catch (e) { /* ignore */ }
+      toast('No sound from the phone voice. Turn off silent mode and turn the volume up, then tap again.');
+    }
   }, 2000);
 }
 
@@ -680,14 +674,46 @@ function speak(text, speed, btn) {
 function soundsLike(w) { return w.say || w.phonetic || ''; }
 
 const phonCache = (() => { try { return JSON.parse(localStorage.getItem('wordcoach.phon') || '{}'); } catch (e) { return {}; } })();
-async function fetchPhonetic(word) {
+// Looks up the dictionary's phonetic spelling and recorded audio (MP3) for a single word, cached on the phone.
+async function fetchPron(word) {
   const key = norm(word);
-  if (key in phonCache) return phonCache[key];
-  let p = '';
-  try { const r = await lookup(word); p = (r && r.phonetic) || ''; } catch (e) { return ''; }
-  phonCache[key] = p;
+  const hit = phonCache[key];
+  if (hit && typeof hit === 'object') return hit;
+  let entry = { phonetic: '', audio: '' };
+  try {
+    const r = await lookup(word);
+    if (r) entry = { phonetic: r.phonetic || '', audio: r.audio || '' };
+  } catch (e) { return entry; } // offline: don't cache, try again next time
+  phonCache[key] = entry;
   try { localStorage.setItem('wordcoach.phon', JSON.stringify(phonCache)); } catch (e) { /* ignore */ }
-  return p;
+  return entry;
+}
+function isSingleWord(word) { return !/\s/.test(word.trim()); }
+
+// Plays the recorded pronunciation when there is one (works even when the phone voice is silent),
+// otherwise falls back to the phone's text-to-speech.
+let player = null;
+async function sayWord(w, speed, btn) {
+  if (!w) return;
+  let url = w.audio || '';
+  const cached = phonCache[norm(w.word)];
+  if (!url && cached && typeof cached === 'object') url = cached.audio;
+  if (url) {
+    try {
+      if (player) player.pause();
+      player = new Audio(url);
+      player.playbackRate = speed === 'slow' ? 0.6 : 1;
+      if ('preservesPitch' in player) player.preservesPitch = true;
+      if (btn) btn.classList.add('listening');
+      player.onended = () => btn && btn.classList.remove('listening');
+      await player.play();
+      return;
+    } catch (e) {
+      if (btn) btn.classList.remove('listening');
+      // fall through to text-to-speech
+    }
+  }
+  speak(w.word, speed, btn);
 }
 
 const pronTarget = {};
@@ -699,8 +725,10 @@ function setPron(prefix, w) {
     if (text) box.append('Sounds like: ', el('b', { textContent: text }));
   };
   show(soundsLike(w));
-  if (!w.say && !w.phonetic && !/\s/.test(w.word.trim())) {
-    fetchPhonetic(w.word).then((p) => { if (p && pronTarget[prefix] === w) show(p); });
+  if (isSingleWord(w.word)) {
+    fetchPron(w.word).then((r) => {
+      if (pronTarget[prefix] === w && !w.say && !w.phonetic && r.phonetic) show(r.phonetic);
+    });
   }
   const res = $(`${prefix}-result`);
   res.textContent = '';
@@ -781,8 +809,8 @@ function startSayIt(prefix) {
 }
 
 for (const prefix of ['wotd', 'rv']) {
-  $(`${prefix}-speak`).addEventListener('click', (e) => pronTarget[prefix] && speak(pronTarget[prefix].word, 'normal', e.currentTarget));
-  $(`${prefix}-slow`).addEventListener('click', (e) => pronTarget[prefix] && speak(pronTarget[prefix].word, 'slow', e.currentTarget));
+  $(`${prefix}-speak`).addEventListener('click', (e) => sayWord(pronTarget[prefix], 'normal', e.currentTarget));
+  $(`${prefix}-slow`).addEventListener('click', (e) => sayWord(pronTarget[prefix], 'slow', e.currentTarget));
   $(`${prefix}-say`).addEventListener('click', () => pronTarget[prefix] && startSayIt(prefix));
   $(`${prefix}-check`).addEventListener('click', () => showResult(prefix, [$(`${prefix}-typed`).value]));
   $(`${prefix}-typed`).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); showResult(prefix, [$(`${prefix}-typed`).value]); } });

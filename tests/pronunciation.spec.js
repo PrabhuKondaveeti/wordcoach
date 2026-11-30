@@ -15,6 +15,12 @@ async function stubSpeech(page, { recognition = true } = {}) {
     Object.defineProperty(window, 'speechSynthesis', { value: synth, configurable: true });
     window.SpeechSynthesisUtterance = function (text) { this.text = text; };
     window.__heard = [];
+    window.__played = [];
+    HTMLMediaElement.prototype.play = function () {
+      window.__played.push({ src: this.src, rate: this.playbackRate });
+      setTimeout(() => this.onended && this.onended(), 10);
+      return Promise.resolve();
+    };
     if (withRec) {
       window.SpeechRecognition = function () {
         this.start = () => setTimeout(() => {
@@ -31,6 +37,28 @@ async function stubSpeech(page, { recognition = true } = {}) {
     }
   }, recognition);
 }
+
+test.beforeEach(async ({ page }) => {
+  await page.route('https://api.dictionaryapi.dev/**', (r) => r.fulfill({ status: 404, json: {} }));
+});
+
+test('plays the recorded MP3 when the dictionary has one, slower for "Slowly"', async ({ page }) => {
+  await stubSpeech(page);
+  await page.unroute('https://api.dictionaryapi.dev/**');
+  await page.route('https://api.dictionaryapi.dev/**', (r) => r.fulfill({
+    json: [{ word: 'x', phonetic: '/x/', phonetics: [{ text: '/x/', audio: 'https://example.com/word.mp3' }], meanings: [{ partOfSpeech: 'noun', definitions: [{ definition: 'd' }] }] }],
+  }));
+  await page.goto('/');
+  const isSingle = !/\s/.test((await page.locator('#wotd-word').textContent()).trim());
+  test.skip(!isSingle, "today's word is a phrase; the dictionary has no audio for phrases");
+  await expect.poll(() => page.evaluate(() => JSON.stringify(localStorage.getItem('wordcoach.phon') || ''))).toContain('word.mp3');
+  await page.locator('#wotd-speak').click();
+  await page.locator('#wotd-slow').click();
+  const played = await page.evaluate(() => window.__played);
+  expect(played.map((p) => p.src)).toEqual(['https://example.com/word.mp3', 'https://example.com/word.mp3']);
+  expect(played[1].rate).toBeLessThan(played[0].rate);
+  expect(await page.evaluate(() => window.__spoken.length)).toBe(0);
+});
 
 test('word of the day shows "sounds like" and reads the word aloud, normal and slow', async ({ page }) => {
   await stubSpeech(page);
@@ -88,6 +116,7 @@ test('without speech recognition, falls back to keyboard dictation', async ({ pa
 
 test('review card and word list have pronunciation buttons', async ({ page }) => {
   await stubSpeech(page);
+  await page.unroute('https://api.dictionaryapi.dev/**');
   await page.route('https://api.dictionaryapi.dev/**', (r) => r.fulfill({ json: [{ word: 'resilient', phonetic: '/rɪˈzɪliənt/', meanings: [] }] }));
   await page.addInitScript(() => {
     if (!sessionStorage.getItem('seeded')) {
