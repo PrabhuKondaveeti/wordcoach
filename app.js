@@ -342,7 +342,7 @@ function renderWords() {
     const row = el('div', { className: 'row' });
     const hear = el('button', { type: 'button', className: 'icon', textContent: '🔊 Hear it' });
     hear.setAttribute('aria-label', `Hear it: ${w.word}`);
-    hear.addEventListener('click', () => speak(w.word, 'normal'));
+    hear.addEventListener('click', () => speak(w.word, 'normal', hear));
     const listen = el('a', { className: 'button', href: youglish(w.word), target: '_blank', rel: 'noopener', textContent: 'Hear it used' });
     const sounds = soundsLike(w);
     if (sounds) detail.prepend(el('p', { className: 'sounds', textContent: `Sounds like: ${sounds}` }));
@@ -651,14 +651,29 @@ if ('speechSynthesis' in window) {
   speechSynthesis.addEventListener && speechSynthesis.addEventListener('voiceschanged', pickVoice);
 }
 
-function speak(text, speed) {
-  if (!('speechSynthesis' in window)) { toast('This device cannot read words aloud.'); return; }
-  speechSynthesis.cancel();
+// iPhone Safari drops speech if cancel() and speak() run back to back, so only cancel when something is playing.
+function speak(text, speed, btn) {
+  if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+    toast('This device cannot read words aloud.');
+    return;
+  }
+  if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
+  if (speechSynthesis.paused && speechSynthesis.resume) speechSynthesis.resume();
   const u = new SpeechSynthesisUtterance(text);
   u.lang = 'en-US';
   if (voice) u.voice = voice;
   u.rate = speed === 'slow' ? 0.55 : 0.9;
+  let started = false;
+  if (btn) btn.classList.add('listening');
+  const done = () => { if (btn) btn.classList.remove('listening'); };
+  u.onstart = () => { started = true; };
+  u.onend = done;
+  u.onerror = () => { done(); toast('Could not play the voice. Check the volume and that the phone is not on silent.'); };
   speechSynthesis.speak(u);
+  // If nothing started after 2 seconds, tell the person instead of failing silently.
+  setTimeout(() => {
+    if (!started && !speechSynthesis.speaking) { done(); toast('No sound? Turn off silent mode and turn the volume up, then tap again.'); }
+  }, 2000);
 }
 
 // "Sounds like" uses the easy respelling when we have one, otherwise the dictionary's phonetic symbols.
@@ -723,8 +738,9 @@ function startSayIt(prefix) {
   const btn = $(`${prefix}-say`);
   if (!SR) { $(`${prefix}-fallback`).hidden = false; $(`${prefix}-typed`).focus(); return; }
   if (activeRec) { try { activeRec.abort(); } catch (e) { /* ignore */ } }
-  if ('speechSynthesis' in window) speechSynthesis.cancel();
-  const rec = new SR();
+  if ('speechSynthesis' in window && speechSynthesis.speaking) speechSynthesis.cancel();
+  let rec;
+  try { rec = new SR(); } catch (e) { $(`${prefix}-fallback`).hidden = false; return; }
   activeRec = rec;
   rec.lang = 'en-US';
   rec.interimResults = false;
@@ -740,13 +756,23 @@ function startSayIt(prefix) {
     for (let i = 0; i < ev.results[0].length; i++) alts.push(ev.results[0][i].transcript);
     showResult(prefix, alts);
   };
-  rec.onerror = (ev) => {
-    if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
-      $(`${prefix}-fallback`).hidden = false;
-      $(`${prefix}-result`).textContent = '';
-    }
+  const useKeyboard = (msg) => {
+    $(`${prefix}-fallback`).hidden = false;
+    $(`${prefix}-result`).className = 'say-result try';
+    $(`${prefix}-result`).textContent = msg;
   };
+  rec.onerror = (ev) => {
+    if (ev.error === 'no-speech') return; // handled in onend
+    useKeyboard(ev.error === 'not-allowed' || ev.error === 'service-not-allowed'
+      ? 'Microphone or Speech Recognition is not allowed. Use the keyboard mic below instead.'
+      : 'Live listening is not working here. Use the keyboard mic below instead.');
+  };
+  // Some iPhones never answer from a home-screen app; don't leave the button stuck on "Listening".
+  const timer = setTimeout(() => {
+    if (!got) { try { rec.abort(); } catch (e) { /* ignore */ } useKeyboard('Live listening is not working here. Use the keyboard mic below instead.'); }
+  }, 8000);
   rec.onend = () => {
+    clearTimeout(timer);
     btn.classList.remove('listening');
     if (activeRec === rec) activeRec = null;
     if (!got && $(`${prefix}-result`).textContent.startsWith('Listening')) showResult(prefix, []);
@@ -755,18 +781,19 @@ function startSayIt(prefix) {
 }
 
 for (const prefix of ['wotd', 'rv']) {
-  $(`${prefix}-speak`).addEventListener('click', () => pronTarget[prefix] && speak(pronTarget[prefix].word, 'normal'));
-  $(`${prefix}-slow`).addEventListener('click', () => pronTarget[prefix] && speak(pronTarget[prefix].word, 'slow'));
+  $(`${prefix}-speak`).addEventListener('click', (e) => pronTarget[prefix] && speak(pronTarget[prefix].word, 'normal', e.currentTarget));
+  $(`${prefix}-slow`).addEventListener('click', (e) => pronTarget[prefix] && speak(pronTarget[prefix].word, 'slow', e.currentTarget));
   $(`${prefix}-say`).addEventListener('click', () => pronTarget[prefix] && startSayIt(prefix));
   $(`${prefix}-check`).addEventListener('click', () => showResult(prefix, [$(`${prefix}-typed`).value]));
   $(`${prefix}-typed`).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); showResult(prefix, [$(`${prefix}-typed`).value]); } });
   $(`${prefix}-example-speak`).addEventListener('click', () => {
     const w = pronTarget[prefix];
-    if (w && w.example) speak(w.example, 'normal');
+    if (w && w.example) speak(w.example, 'normal', $(`${prefix}-example-speak`));
   });
 }
 
 /* ---------- Start ---------- */
+window.addEventListener('error', (e) => toast(`Something went wrong: ${e.message}`));
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
 }
