@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f4e79">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Word Coach">
+  <title>Word Coach</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Word Coach</h1>
+  </header>
+
+  <main id="main">
+    <!-- TODAY -->
+    <section id="tab-today" class="tab" aria-labelledby="h-today">
+      <h2 id="h-today">Today</h2>
+      <article class="card" id="wotd" aria-label="Word of the day">
+        <p class="eyebrow">Word of the day</p>
+        <h3 class="word" id="wotd-word"></h3>
+        <p id="wotd-meaning"></p>
+        <p class="use" id="wotd-use"></p>
+        <p class="example" id="wotd-example"></p>
+        <div class="row">
+          <button type="button" id="wotd-add" class="primary">Add to my words</button>
+          <a id="wotd-listen" class="button" target="_blank" rel="noopener">Hear it used</a>
+        </div>
+      </article>
+
+      <article class="card">
+        <p class="eyebrow">Review</p>
+        <p id="due-summary"></p>
+        <button type="button" id="start-review" class="primary">Start review</button>
+      </article>
+
+      <article class="card">
+        <p class="eyebrow">Progress</p>
+        <dl class="stats">
+          <div><dt>My words</dt><dd id="stat-total">0</dd></div>
+          <div><dt>Learned</dt><dd id="stat-learned">0</dd></div>
+          <div><dt>Last fillers/min</dt><dd id="stat-fillers">–</dd></div>
+        </dl>
+      </article>
+    </section>
+
+    <!-- REVIEW -->
+    <section id="tab-review" class="tab" hidden aria-labelledby="h-review">
+      <h2 id="h-review">Review</h2>
+      <p id="review-progress" aria-live="polite"></p>
+      <article class="card" id="review-card" hidden>
+        <h3 class="word" id="rv-word"></h3>
+        <p class="phonetic" id="rv-phonetic"></p>
+        <button type="button" id="rv-play" class="secondary" hidden>Play pronunciation</button>
+        <div id="rv-back" hidden>
+          <p id="rv-meaning"></p>
+          <p class="example" id="rv-example"></p>
+          <p class="myline" id="rv-myline"></p>
+        </div>
+        <div class="row">
+          <button type="button" id="rv-show" class="primary">Show meaning</button>
+          <button type="button" id="rv-again" class="secondary" hidden>Again</button>
+          <button type="button" id="rv-good" class="primary" hidden>Got it</button>
+        </div>
+        <p class="hint">Before you tap, say the meaning out loud and use the word in a sentence of your own.</p>
+      </article>
+      <p id="review-done" hidden>All done for today. Come back tomorrow.</p>
+    </section>
+
+    <!-- WORDS -->
+    <section id="tab-words" class="tab" hidden aria-labelledby="h-words">
+      <h2 id="h-words">My words</h2>
+      <form id="add-form" class="card" novalidate>
+        <p class="eyebrow">Add a word you heard</p>
+        <label for="f-word">Word or phrase</label>
+        <input id="f-word" name="word" autocomplete="off" autocapitalize="none" required>
+        <label for="f-line">The line where you heard it (optional)</label>
+        <textarea id="f-line" name="line" rows="2"></textarea>
+        <label for="f-source">Where (show, meeting...) (optional)</label>
+        <input id="f-source" name="source" autocomplete="off">
+        <div id="manual" hidden>
+          <label for="f-meaning">Meaning</label>
+          <textarea id="f-meaning" name="meaning" rows="2"></textarea>
+          <label for="f-example">Example sentence (optional)</label>
+          <textarea id="f-example" name="example" rows="2"></textarea>
+        </div>
+        <p id="add-msg" role="status" aria-live="polite"></p>
+        <button type="submit" class="primary" id="add-btn">Look up and add</button>
+      </form>
+
+      <label for="search" class="sr-only">Search my words</label>
+      <input id="search" type="search" placeholder="Search my words">
+      <ul id="word-list" class="word-list"></ul>
+      <p id="empty-words" hidden>No words yet. Add one above, or add today's word.</p>
+    </section>
+
+    <!-- SPEAK -->
+    <section id="tab-speak" class="tab" hidden aria-labelledby="h-speak">
+      <h2 id="h-speak">Speak</h2>
+      <article class="card">
+        <p class="eyebrow">Topic</p>
+        <p id="topic"></p>
+        <button type="button" id="new-topic" class="secondary">Another topic</button>
+      </article>
+
+      <article class="card">
+        <p class="eyebrow">Record for one minute</p>
+        <div class="row">
+          <button type="button" id="rec-btn" class="primary">Start recording</button>
+          <span id="rec-timer" aria-live="off">0:00</span>
+        </div>
+        <audio id="playback" controls hidden></audio>
+        <label for="transcript">Transcript</label>
+        <textarea id="transcript" rows="6" placeholder="Your words appear here. If they don't, tap here and use the microphone on your iPhone keyboard."></textarea>
+        <p class="hint">iPhone speech-to-text often removes "um" and "uh", so also listen back to your recording.</p>
+        <div class="row">
+          <button type="button" id="analyze" class="primary">Analyze</button>
+          <button type="button" id="copy-claude" class="secondary">Copy for Claude</button>
+        </div>
+        <div id="results" hidden aria-live="polite">
+          <dl class="stats">
+            <div><dt>Words</dt><dd id="r-words"></dd></div>
+            <div><dt>Fillers</dt><dd id="r-fillers"></dd></div>
+            <div><dt>Fillers/min</dt><dd id="r-permin"></dd></div>
+          </dl>
+          <p id="r-breakdown"></p>
+          <p class="marked" id="r-marked"></p>
+        </div>
+      </article>
+
+      <article class="card">
+        <p class="eyebrow">History</p>
+        <ul id="history" class="history"></ul>
+      </article>
+    </section>
+
+    <!-- SETTINGS -->
+    <section id="tab-settings" class="tab" hidden aria-labelledby="h-settings">
+      <h2 id="h-settings">Settings</h2>
+      <article class="card">
+        <p class="eyebrow">Daily notification</p>
+        <p id="push-status"></p>
+        <div class="row">
+          <button type="button" id="push-enable" class="primary">Enable notifications</button>
+          <button type="button" id="push-test" class="secondary">Test notification</button>
+        </div>
+        <div id="sub-box" hidden>
+          <label for="sub-json">Your subscription (save as the GitHub secret PUSH_SUBSCRIPTION)</label>
+          <textarea id="sub-json" rows="5" readonly></textarea>
+          <button type="button" id="copy-sub" class="secondary">Copy subscription</button>
+        </div>
+      </article>
+
+      <article class="card">
+        <p class="eyebrow">Backup</p>
+        <p>Your words live only on this phone. Export a backup now and then.</p>
+        <div class="row">
+          <button type="button" id="export" class="secondary">Export backup</button>
+          <label class="button secondary" for="import">Import backup</label>
+          <input type="file" id="import" accept="application/json,.json" class="sr-only">
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <nav class="tabs" aria-label="Sections">
+    <button type="button" data-tab="today" aria-current="page">Today</button>
+    <button type="button" data-tab="review">Review <span id="due-badge" class="badge" hidden></span></button>
+    <button type="button" data-tab="words">Words</button>
+    <button type="button" data-tab="speak">Speak</button>
+    <button type="button" data-tab="settings">Settings</button>
+  </nav>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script src="./config.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

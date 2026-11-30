@@ -1,0 +1,17 @@
+{
+  "name": "word-coach",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Daily words, spaced review and speaking practice as an installable web app.",
+  "scripts": {
+    "start": "node scripts/serve.js 4173",
+    "test": "playwright test"
+  },
+  "dependencies": {
+    "web-push": "^3.6.7"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.10.0",
+    "@playwright/test": "^1.49.0"
+  }
+}
